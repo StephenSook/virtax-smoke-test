@@ -48,7 +48,7 @@ for f in 'hostname' 'cat /proc/sys/kernel/random/boot_id' 'cat /proc/uptime' 'ip
 done
 
 say "== 3. What is refused, in the words of vx"
-no() { local what=$1; shift; local o rc; o=$("$@" 2>&1); rc=$?; say "      $what: exit $rc, $(tail -1 <<<"$o" | cut -c1-260)"; }
+no() { local what=$1; shift; local o rc; o=$("$@" 2>&1); rc=$?; say "      $what: exit $rc$(grep -m1 '^error' <<<"$o" | cut -c1-260 | sed 's/^/, /')"; }
 D=$(copy_of "$P")
 no "a machine from the point with no net named" vx machine create "$D" --point "$P" --name m1
 no "a machine from the point with one net too many" vx machine create "$D" --point "$P" --name m2 --net "eth0=$NET" --net "eth1=$NET"
@@ -76,7 +76,7 @@ t=$(now); X=$(vx machine create "$(copy_of "$L")" --point "$L" --name last --net
 
 say "== 6. How many copies fit"
 free_now() { awk '/^MemAvailable/{printf "%d", $2/1024}' /proc/meminfo; }
-S=$(vx machine create "$(vx disk copy "$BOOT" --json | id)" --name small --memory 256M --net "eth0=$NET" --wait --json -- python -c "$(cat prog.py)" 64 | id); sleep 3
+S=$(vx machine create "$(image small)" --name small --memory 256M --net "eth0=$NET" --wait --json -- python -c "$(cat prog.py)" 64 | id); sleep 3
 PS=$(capture "$S"); before=$(free_now); disks=(); for _ in $(seq 40); do disks+=("$(copy_of "$PS")"); done
 one() { local t; t=$(now); vx machine create "$1" --point "$PS" --name "s$2" --net "eth0=$NET" --wait --json 2>>many.err | id >> many.txt; echo "$(ms "$t")" >> many.ms; }
 : > many.txt; : > many.ms; : > many.err

@@ -22,7 +22,8 @@ sleep 2; for _ in 1 2 3; do a=$(ask "$M"); done; is "the counter in memory is 3"
 echo before | vx machine fs write "$M" /state.txt
 PORT=$(vx port allocate ports tcp --to "$M:eth0:8080" --json | jq -r '"\(.address):\(.port)"')
 NET2=$(vx network create --name second --json | jq -r .id)
-OTHER=$(vx machine create "$(vx disk copy "$BOOT" --json | jq -r .id)" --name caller --net "eth0=$NET2" --wait --json --command sleep -- infinity | jq -r .id)
+t=$(now); D2=$(vx disk copy "$BOOT" --json | jq -r .id); timeout 60 vx disk wait "$D2" >/dev/null 2>&1; rc=$?; say "      a copy of the disk of a running machine: ready after $(ms "$t") ms (exit $rc)"
+OTHER=$(vx machine create "$D2" --name caller --net "eth0=$NET2" --wait --json --command sleep -- infinity | jq -r .id)
 sleep 1; vx machine exec "$OTHER" --no-terminal -- wget -T 10 -qO- "http://$PORT/" >/dev/null && ok "the public port answers a machine of another network" || bad "the public port does not answer"
 curl -fsS -m 5 "http://$PORT/" >/dev/null 2>&1 && say "      the server itself can reach its public port" || say "      the server itself cannot reach its public port: ask from another computer or from a machine"
 
