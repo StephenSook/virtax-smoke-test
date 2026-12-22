@@ -3,7 +3,7 @@ name: smoke-test
 on:
   workflow_dispatch:
     inputs:
-      parts: { description: Parts to run, default: '["smoke-test","forks","network","failure","sdk"]', type: string }
+      parts: { description: Parts to run, default: '["smoke-test","forks","chain","many","network","failure","sdk"]', type: string }
       images: { description: Runner images, default: '["ubuntu-26.04","ubuntu-24.04"]', type: string }
 permissions: { contents: read }
 jobs:
@@ -15,7 +15,7 @@ jobs:
         image: ${{ fromJSON(inputs.images) }}
     name: ${{ matrix.part }} on ${{ matrix.image }}
     runs-on: ${{ matrix.image }}
-    timeout-minutes: 60
+    timeout-minutes: 40
     env: { PART: "${{ matrix.part }}" }
     steps:
       - uses: actions/checkout@v7

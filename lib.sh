@@ -65,9 +65,15 @@ fi
 
 
 # Words that the parts share.
+LIMIT=${LIMIT:-120}
+vx() { # every call has a time limit, and says so when it runs out
+  timeout "$LIMIT" vx "$@"; local rc=$?
+  [ $rc != 124 ] || printf 'TIMEOUT  after %s s: vx %s\n' "$LIMIT" "$(cut -c1-140 <<<"$*" | head -1)" | tee -a "$OUT" >&2
+  return $rc
+}
 IMAGE=docker.io/library/python:3.12-alpine
 id()    { jq -r .id; }
-image() { local d; d=$(vx disk from-image "$IMAGE" --name "$1" --json | id); timeout 300 vx disk wait "$d" >/dev/null 2>&1 || bad "disk from an image"; echo "$d"; }
+image() { local d; d=$(vx disk from-image "$IMAGE" --name "$1" --json | id); LIMIT=300 vx disk wait "$d" >/dev/null 2>&1 || bad "disk from an image"; echo "$d"; }
 boot_of() { vx point get "$1" --json | jq -r '.disks[] | select(.name=="boot") | .disk'; }
 copy_of() { local d; d=$(vx disk copy "$(boot_of "$1")" --json | id); vx disk wait "$d" >/dev/null 2>&1; echo "$d"; }
 capture() { local p; p=$(vx machine capture "$1" --json | id); vx point wait "$p" >/dev/null 2>&1; echo "$p"; }

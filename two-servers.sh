@@ -8,6 +8,11 @@ IMG=https://cloud-images.ubuntu.com/releases/26.04/release; F=ubuntu-26.04-serve
 NQN=nqn.2026-12.example:pool; NGUID=ce523a376d454c828c8726be7a23ffe0; ME=10.10.0.1; EDGE=10.10.0.2; W0=10.10.0.20; W1=10.10.0.21
 on() { local h=$1; shift; ssh -n -o BatchMode=yes -o ConnectTimeout=5 "ubuntu@$h" "$@"; }
 
+dump() { # at the end: what the workers wrote, in files, and their last errors in the log
+  local i; for i in 0 1; do on 10.10.0.2$i "sudo journalctl -u 'virtax-*' --no-pager -o short-precise" > "worker-$i-journal.txt" 2>/dev/null
+    [ "$failed" = 0 ] || { say "      last warnings of worker-$i:"; on 10.10.0.2$i "sudo journalctl -u 'virtax-*' -p warning -n 12 --no-pager -o cat; sudo dmesg | tail -6" | cut -c1-300 | tee -a "$OUT"; }; done; }
+trap dump EXIT
+
 say "== 1. Two servers and a shared pool"
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils > apt.log 2>&1 || { bad "install of qemu"; tail -5 apt.log; exit 1; }
 ( curl -fsSLO "$IMG/$F" && curl -fsSL "$IMG/SHA256SUMS" | grep " \*\?$F\$" | sha256sum -c --quiet ) || { bad "server image"; exit 1; }
@@ -83,7 +88,9 @@ last_of() { local c x; c=$(vx disk copy "$1" --json | id); timeout 60 vx disk wa
 disk_of() { vx machine get "$1" --json | jq -r '.. | .disk? // empty' | head -1; }
 
 say "== 3. A public port, asked from another computer; a move to the other worker, and a copy started there"
-t=$(now); M=$(mk mover worker-0); say "      a machine on [$(where "$M")], $(ms "$t") ms with its disk"; sleep 2
+t=$(now); M=$(mk mover worker-0); say "      a machine on [$(where "$M")], $(ms "$t") ms with its disk"
+[ -n "$M" ] && [ "$(phase "$M")" = running ] && ok "a machine runs on worker-0" || { bad "no machine runs on worker-0: [$(phase "$M")]"; vx machine get "$M" --json | tr -d ' \n' | cut -c1-1200 | tee -a "$OUT"; vx machine logs "$M" 2>&1 | tail -15; exit 1; }
+sleep 2
 for to in worker-1 worker-0 worker-1; do a=$(num "$M" /reset); t=$(now); no "move to $to" timeout 120 vx machine move "$M" --to $to --wait; e=$(ms "$t"); r=$(get "$M" /)
   say "      took $e ms, now on [$(where "$M")], stood still at most ${r##* } ms, number $a then ${r%% *}"; [ "${r%% *}" -gt "$a" ] 2>/dev/null && ok "it ran on after the move" || bad "it did not run on"; done
 at=$(vx port allocate ports tcp --to "$M:eth0:8080" --json | jq -r '"\(.address):\(.port)"')

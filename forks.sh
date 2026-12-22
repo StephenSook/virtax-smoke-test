@@ -66,23 +66,4 @@ say "      quiet, no capture:           $(gaps no)"; say "      quiet, capture: 
 get "$M" /busy >/dev/null; sleep 1
 say "      writing 256 MiB, no capture: $(gaps no)"; say "      writing 256 MiB, capture:    $(gaps yes)"
 get "$M" /calm >/dev/null
-
-say "== 5. A chain: 70 points of one machine, one after the other"
-: > chain.txt; for i in $(seq 70); do t=$(now); L=$(vx machine capture "$M" --json 2>>chain.err | id); vx point wait "$L" >/dev/null 2>>chain.err || echo "point $i failed" >> chain.err; echo "$i $(ms "$t")" >> chain.txt; done
-say "      ms for a point until it is ready, number 1, 10, 30, 60, 63 to 70: $(awk '$1==1||$1==10||$1==30||$1==60||$1>=63{printf "%s ",$2}' chain.txt)"
-say "      errors: $(sort chain.err 2>/dev/null | uniq -c | head -3 | tr '\n' ';')"
-t=$(now); X=$(vx machine create "$(copy_of "$L")" --point "$L" --name last --net "eth0=$NET" --wait --json | id)
-[ -n "$(get "$X" /)" ] && ok "a machine from the 70th point answers, $(ms "$t") ms with its disk copy" || bad "a machine from the 70th point does not answer"
-
-say "== 6. How many copies fit"
-free_now() { awk '/^MemAvailable/{printf "%d", $2/1024}' /proc/meminfo; }
-S=$(vx machine create "$(image small)" --name small --memory 256M --net "eth0=$NET" --wait --json -- python -c "$(cat prog.py)" 64 | id); sleep 3
-PS=$(capture "$S"); before=$(free_now); disks=(); for _ in $(seq 40); do disks+=("$(copy_of "$PS")"); done
-one() { local t; t=$(now); vx machine create "$1" --point "$PS" --name "s$2" --net "eth0=$NET" --wait --json 2>>many.err | id >> many.txt; echo "$(ms "$t")" >> many.ms; }
-: > many.txt; : > many.ms; : > many.err
-t=$(now); for i in $(seq 0 19); do one "${disks[$i]}" "$i" & done; wait; say "      20 started at the same time: all running after $(ms "$t") ms, each call in ms: $(sorted < many.ms)"
-: > many.ms; t=$(now); for i in $(seq 20 39); do one "${disks[$i]}" "$i" & done; wait; say "      20 more: $(ms "$t") ms, each: $(sorted < many.ms)"
-alive=0; while read -r m; do [ -n "$(get "$m" /)" ] && alive=$((alive+1)); done < many.txt
-is "copies that answer" "$alive" 40; after=$(free_now)
-say "      memory that the server lost to 40 answering copies of a 256 MiB machine: $((before-after)) MiB; errors: $(sort many.err | uniq -c | head -2 | tr '\n' ';')"
 result
