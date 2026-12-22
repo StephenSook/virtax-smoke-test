@@ -38,8 +38,11 @@ steps() { # name of the case
     say "      longest gap inside: $(get "$M" / | cut -d' ' -f2) ms"; vx point wait "$p" >/dev/null 2>&1
   done
   say "== $1: every log line that names a time"
-  sudo journalctl --since "$since" --no-pager -o cat | grep -E '[a-z_]+_us=|took=|held|still' | sed -E 's/\x1b\[[0-9;]*m//g; s/^[0-9TZ:.-]+ +//' | grep -v raft | cut -c1-700 | tee -a "$OUT"
+  # The machine's own process writes to a file beside its socket, the worker to the journal.
+  { sudo sh -c 'for f in $(find /run/virtax/vmm -type f); do tail -n +$(($(cat "/tmp/seen$(basename "$f")" 2>/dev/null || echo 0)+1)) "$f"; wc -l < "$f" > "/tmp/seen$(basename "$f")"; done'
+    sudo journalctl --since "$since" --no-pager -o cat; } | grep -a . | grep -E '[a-z_]+_us=|took=|held|still' | sed -E 's/\x1b\[[0-9;]*m//g; s/^[0-9TZ:.-]+ +//' | grep -v raft | cut -c1-700 | tee -a "$OUT"
 }
+sudo ls -la /run/virtax/vmm
 get "$M" /calm >/dev/null; sleep 1; steps quiet
 get "$M" /busy >/dev/null; sleep 1; steps "writing 64 MiB all the time"
 get "$M" /calm >/dev/null
