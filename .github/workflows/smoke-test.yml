@@ -15,7 +15,7 @@ jobs:
         image: ${{ fromJSON(inputs.images) }}
     name: ${{ matrix.part }} on ${{ matrix.image }}
     runs-on: ${{ matrix.image }}
-    timeout-minutes: 40
+    timeout-minutes: 75
     env: { PART: "${{ matrix.part }}" }
     steps:
       - uses: actions/checkout@v7

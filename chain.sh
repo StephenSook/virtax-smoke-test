@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # A long chain: many points of one machine, one after the other. Each line is written at once, so a stop shows its place.
+POOL=${POOL:-40GiB} # each point takes about 200 MiB of the pool here; a full pool stops the machine without an error
 . "$(dirname "$0")/lib.sh"
 
 cat > prog.py <<'P'

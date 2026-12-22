@@ -35,7 +35,7 @@ power() { # power N: start server N
     -netdev "tap,id=n,ifname=tap$1,script=no,downscript=no" -device "virtio-net-pci,netdev=n,mac=52:54:00:00:00:2$1"
 }
 for i in 0 1; do
-  qemu-img create -q -f qcow2 -b "$F" -F qcow2 "w$i.qcow2" 24G
+  qemu-img create -q -f qcow2 -b "$F" -F qcow2 "w$i.qcow2" 40G
   printf '#cloud-config\nhostname: w%s\nssh_authorized_keys: ["%s"]\nwrite_files: [{path: /etc/sysctl.d/61-rp.conf, content: "net.ipv4.conf.all.rp_filter = 2\\n"}]\nruncmd: [sysctl -p /etc/sysctl.d/61-rp.conf]\n' "$i" "$(cat "$HOME/.ssh/id_ed25519.pub")" > user$i
   printf 'version: 2\nethernets:\n  eth0:\n    match: {macaddress: "52:54:00:00:00:2%s"}\n    set-name: eth0\n    addresses: [10.10.0.2%s/24]\n    routes: [{to: default, via: %s}]\n    nameservers: {addresses: [1.1.1.1, 8.8.8.8]}\n' "$i" "$i" "$ME" > net$i
   cloud-localds -N net$i w$i.seed user$i; sudo ip tuntap add "tap$i" mode tap; sudo ip link set "tap$i" master br0 up; power $i
@@ -55,6 +55,7 @@ t=$(now); ./virtax-install up cluster.toml > install.log 2>&1 && ok "install in 
 client $ME
 health() { vx node list --json | jq -r --arg n "worker-$1" '.members[] | select(.name==$n) | .health'; }
 until_is() { local want=$1 n=$2 i; for i in $(seq "$3"); do [ "$(health "$n")" = "$want" ] && return 0; sleep 0.5; done; return 1; }
+LIMIT=600 # a machine here is a third level of virtualization: its boot takes minutes
 until_is alive 0 120; until_is alive 1 120 && ok "both workers are alive" || { bad "workers: $(health 0) $(health 1)"; exit 1; }
 
 # Flushes a rising number to its disk, answers with it, and keeps the longest time that it stood still.
