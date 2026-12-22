@@ -7,6 +7,7 @@ Shell scripts that install [virtax](https://github.com/boxd-sh/virtax) on one em
 | `smoke-test.sh` | A machine, a public port, a point and copies of it, egress rules, hibernate and wake, shared memory, a killed worker program |
 | `forks.sh` | The clock of a copy, what a copy shares with its source, what is refused, how long a capture takes |
 | `chain.sh` | 70 points of one machine, one after the other |
+| `steps.sh` | What each step of a capture takes, from virtax's own log |
 | `many.sh` | 40 copies of one small machine, 20 started at the same time |
 | `network.sh` | What a machine reaches, egress rules, and an open connection while the other side sleeps |
 | `failure.sh` | A killed machine program, storage program and control program, and a worker that stays away |
