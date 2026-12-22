@@ -10,6 +10,7 @@ Shell scripts that install [virtax](https://github.com/boxd-sh/virtax) on one em
 | `failure.sh` | A killed machine program, storage program and control program, and a worker that stays away |
 | `two-servers.sh` | Two workers as small virtual servers with one shared pool: a move, a copy on the other worker, a public port, a worker without its network, a worker without power |
 | `sdk.sh` | The same fork with the Python and the TypeScript SDK |
+| `speed.sh` | How long a start, a capture, a wake, a first read of memory and a flush take, with percentiles, and up to 16 starts at once. `REPEAT=100` for more |
 | `source.sh` | Virtax built from its public source with one small change, and the team's own test of services |
 
 They run on GitHub-hosted runners: Actions, `smoke-test`, Run workflow. Each script gets a runner of its own. The results are in the job log and in an artifact for each script.
