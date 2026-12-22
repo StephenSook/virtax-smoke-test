@@ -1,20 +1,28 @@
-# Started by hand only. One job, at most 25 minutes.
+# Started by hand only. Each part installs virtax on a runner of its own.
 name: smoke-test
 on:
   workflow_dispatch:
     inputs:
-      runner: { description: Runner image, default: ubuntu-26.04, type: choice, options: [ubuntu-26.04, ubuntu-24.04] }
+      parts: { description: Parts to run, default: '["smoke-test","forks","network","failure","sdk"]', type: string }
+      images: { description: Runner images, default: '["ubuntu-26.04","ubuntu-24.04"]', type: string }
 permissions: { contents: read }
 jobs:
-  smoke-test:
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 25
+  part:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.parts) }}
+        image: ${{ fromJSON(inputs.images) }}
+    name: ${{ matrix.part }} on ${{ matrix.image }}
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 60
+    env: { PART: "${{ matrix.part }}" }
     steps:
       - uses: actions/checkout@v7
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq openssh-server jq
-      - run: bash smoke-test.sh
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq openssh-server jq binutils
+      - run: bash "$PART.sh"
       - if: failure()
         run: sudo journalctl -u 'virtax-*' -n 200 --no-pager
       - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: result, path: "~/virtax-smoke-test/*.txt" }
+        with: { name: "${{ matrix.part }}-${{ matrix.image }}", path: "~/virtax-smoke-test/*.txt" }

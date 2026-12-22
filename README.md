@@ -1,13 +1,22 @@
 # virtax smoke test
 
-A shell script that installs [virtax](https://github.com/boxd-sh/virtax) on one empty Linux server and checks the basics: a machine, a public port, a point and copies of it, egress rules, hibernate and wake, and what happens when the worker program is killed.
+Shell scripts that install [virtax](https://github.com/boxd-sh/virtax) on one empty Linux server and check what it does.
 
-It runs on a GitHub-hosted runner: Actions, `smoke-test`, Run workflow. The results are in the job log and in the `result` artifact.
+| Script | What it checks |
+|---|---|
+| `smoke-test.sh` | A machine, a public port, a point and copies of it, egress rules, hibernate and wake, shared memory, a killed worker program |
+| `forks.sh` | The clock of a copy, what a copy shares with its source, what is refused, how long a capture takes, how many copies fit, a long chain of points |
+| `network.sh` | What a machine reaches, egress rules, and an open connection while the other side sleeps |
+| `failure.sh` | A killed machine program, storage program and control program, and a worker that stays away |
+| `sdk.sh` | The same fork with the Python and the TypeScript SDK |
+| `source.sh` | Virtax built from its public source with one small change, and the team's own test of services |
 
-To run it on a server of your own, use one that you can wipe. Virtax has no uninstall command.
+They run on GitHub-hosted runners: Actions, `smoke-test`, Run workflow. Each script gets a runner of its own. The results are in the job log and in an artifact for each script.
+
+To run one on a server of your own, use a server that you can wipe. Virtax has no uninstall command.
 
 ```bash
 bash smoke-test.sh
 ```
 
-Timings come from one shared cloud runner and one try. They are not a benchmark.
+Timings come from shared cloud runners. They are not a benchmark.
