@@ -26,6 +26,20 @@ if [ -r "/boot/config-$(uname -r)" ]; then
   grep -q '^CONFIG_MAPPING_DIRTY_HELPERS=y' "/boot/config-$(uname -r)" && ok "the kernel has CONFIG_MAPPING_DIRTY_HELPERS" || bad "the kernel lacks CONFIG_MAPPING_DIRTY_HELPERS"
 else skip "kernel options: no file in /boot"; fi
 
+installer() { # fetch virtax-install and check it
+  local f
+  for f in virtax-install-linux-x86_64 SHA256SUMS; do curl -fsSLO "$BASE/releases/$VERSION/$f" || { bad "download of $f"; exit 1; }; done
+  grep ' virtax-install-linux-x86_64$' SHA256SUMS | sha256sum -c --quiet || { bad "checksum of the installer"; exit 1; }
+  install -m 755 virtax-install-linux-x86_64 virtax-install
+}
+client() { # vx, talking to the control node at this address
+  curl -fsSL "$BASE/install-vx.sh" | VIRTAX_VERSION=$VERSION sh >/dev/null || { bad "install of vx"; exit 1; }
+  export PATH="$HOME/.local/bin:$PATH" VIRTAX_API="$1"
+  VIRTAX_API_KEY=$(cat .virtax-state/api-key); export VIRTAX_API_KEY
+  [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$VIRTAX_API_KEY"
+}
+
+if [ -z "${LIB_ONLY:-}" ]; then
 say "== 1. Install $VERSION"
 card=$(ip -j route get 1.1.1.1 | jq -r '.[0].dev'); addr=$(ip -j route get 1.1.1.1 | jq -r '.[0].prefsrc')
 install -d -m 700 "$HOME/.ssh"
@@ -37,21 +51,17 @@ ssh -o BatchMode=yes "$USER@$addr" 'sudo -n true' || { bad "ssh to this server d
 sudo sysctl -qw net.ipv4.conf.all.rp_filter=2
 sudo iptables -I FORWARD -s 10.64.0.0/10 -j ACCEPT
 sudo iptables -I FORWARD -d 10.64.0.0/10 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
-for f in virtax-install-linux-x86_64 SHA256SUMS; do curl -fsSLO "$BASE/releases/$VERSION/$f" || { bad "download of $f"; exit 1; }; done
-grep ' virtax-install-linux-x86_64$' SHA256SUMS | sha256sum -c --quiet || { bad "checksum of the installer"; exit 1; }
-install -m 755 virtax-install-linux-x86_64 virtax-install
+installer
 [ -f cluster.toml ] || ./virtax-install init --example single-node >/dev/null
 sed -i "s/^version = \"latest\"/version = \"$VERSION\"/; s/ubuntu@192\.0\.2\.10/$USER@$addr/; s/192\.0\.2\.10/$addr/g; s/^outside = .*/outside = \"$card\"/; s/^size = \"64GiB\"/size = \"${POOL:-12GiB}\"/" cluster.toml
 [ -z "${CLUSTER_EXTRA:-}" ] || printf '%s\n' "$CLUSTER_EXTRA" >> cluster.toml
 ./virtax-install up cluster.toml --dry-run > dry-run.log 2>&1 || { bad "dry run, see dry-run.log"; exit 1; }
 t=$(now); ./virtax-install up cluster.toml > install.log 2>&1; rc=$?
 [ $rc = 0 ] && ok "install in $(( $(ms "$t") / 1000 )) s" || { bad "install ended with code $rc"; tail -20 install.log; exit 1; }
-curl -fsSL "$BASE/install-vx.sh" | VIRTAX_VERSION=$VERSION sh >/dev/null || { bad "install of vx"; exit 1; }
-export PATH="$HOME/.local/bin:$PATH" VIRTAX_API="$addr"
-VIRTAX_API_KEY=$(cat .virtax-state/api-key); export VIRTAX_API_KEY
-[ -n "${GITHUB_ACTIONS:-}" ] && echo "::add-mask::$VIRTAX_API_KEY"
+client "$addr"
 for _ in $(seq 60); do [ "$(vx node list | grep -c alive)" -ge 2 ] && break; sleep 1; done
 n=$(vx node list | grep -c alive); [ "$n" -ge 2 ] && ok "worker and ingress are alive" || bad "$n of 2 nodes alive after 60 s"
+fi
 
 
 # Words that the parts share.

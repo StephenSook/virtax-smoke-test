@@ -8,6 +8,7 @@ Shell scripts that install [virtax](https://github.com/boxd-sh/virtax) on one em
 | `forks.sh` | The clock of a copy, what a copy shares with its source, what is refused, how long a capture takes, how many copies fit, a long chain of points |
 | `network.sh` | What a machine reaches, egress rules, and an open connection while the other side sleeps |
 | `failure.sh` | A killed machine program, storage program and control program, and a worker that stays away |
+| `two-servers.sh` | Two workers as small virtual servers with one shared pool: a move, a copy on the other worker, a public port, a worker without its network, a worker without power |
 | `sdk.sh` | The same fork with the Python and the TypeScript SDK |
 | `source.sh` | Virtax built from its public source with one small change, and the team's own test of services |
 
