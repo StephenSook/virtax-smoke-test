@@ -5,14 +5,14 @@
 set -uo pipefail
 export LIB_ONLY=1; . "$(dirname "$0")/lib.sh"
 IMG=https://cloud-images.ubuntu.com/releases/26.04/release; F=ubuntu-26.04-server-cloudimg-amd64.img
-NQN=nqn.2026-12.example:pool; NGUID=ce523a376d454c828c8726be7a23ffe0; ME=10.10.0.1; W0=10.10.0.20; W1=10.10.0.21
+NQN=nqn.2026-12.example:pool; NGUID=ce523a376d454c828c8726be7a23ffe0; ME=10.10.0.1; EDGE=10.10.0.2; W0=10.10.0.20; W1=10.10.0.21
 on() { local h=$1; shift; ssh -n -o BatchMode=yes -o ConnectTimeout=5 "ubuntu@$h" "$@"; }
 
 say "== 1. Two servers and a shared pool"
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils > apt.log 2>&1 || { bad "install of qemu"; tail -5 apt.log; exit 1; }
 ( curl -fsSLO "$IMG/$F" && curl -fsSL "$IMG/SHA256SUMS" | grep " \*\?$F\$" | sha256sum -c --quiet ) || { bad "server image"; exit 1; }
 sudo modprobe nvmet-tcp 2>/dev/null || { sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" >> apt.log 2>&1; sudo modprobe nvmet-tcp; } || { bad "no nvmet-tcp on this kernel"; exit 1; }
-sudo ip link add br0 type bridge; sudo ip addr add $ME/24 dev br0; sudo ip link set br0 up
+sudo ip link add br0 type bridge; sudo ip addr add $ME/24 dev br0; sudo ip addr add $EDGE/24 dev br0; sudo ip link set br0 up
 sudo sysctl -qw net.ipv4.ip_forward=1
 sudo iptables -t nat -A POSTROUTING -s 10.10.0.0/24 ! -d 10.10.0.0/24 -j MASQUERADE
 sudo iptables -I FORWARD -i br0 -j ACCEPT; sudo iptables -I FORWARD -o br0 -j ACCEPT
@@ -32,7 +32,7 @@ power() { # power N: start server N
 for i in 0 1; do
   qemu-img create -q -f qcow2 -b "$F" -F qcow2 "w$i.qcow2" 24G
   printf '#cloud-config\nhostname: w%s\nssh_authorized_keys: ["%s"]\nwrite_files: [{path: /etc/sysctl.d/61-rp.conf, content: "net.ipv4.conf.all.rp_filter = 2\\n"}]\nruncmd: [sysctl -p /etc/sysctl.d/61-rp.conf]\n' "$i" "$(cat "$HOME/.ssh/id_ed25519.pub")" > user$i
-  printf 'version: 2\nethernets:\n  eth0:\n    match: {macaddress: "52:54:00:00:00:2%s"}\n    set-name: eth0\n    addresses: [10.10.0.2%s/24, 10.10.0.3%s/24]\n    routes: [{to: default, via: %s}]\n    nameservers: {addresses: [1.1.1.1, 8.8.8.8]}\n' "$i" "$i" "$i" "$ME" > net$i
+  printf 'version: 2\nethernets:\n  eth0:\n    match: {macaddress: "52:54:00:00:00:2%s"}\n    set-name: eth0\n    addresses: [10.10.0.2%s/24]\n    routes: [{to: default, via: %s}]\n    nameservers: {addresses: [1.1.1.1, 8.8.8.8]}\n' "$i" "$i" "$ME" > net$i
   cloud-localds -N net$i w$i.seed user$i; sudo ip tuntap add "tap$i" mode tap; sudo ip link set "tap$i" master br0 up; power $i
 done
 t=$(now); for h in $W0 $W1; do for _ in $(seq 90); do ssh-keyscan -T 2 $h 2>/dev/null > scan; grep -q ed25519 scan && break; sleep 1; done; done
@@ -44,7 +44,7 @@ say "== 2. Install $VERSION on both"
 installer
 { printf '[cluster]\nname_servers = ["1.1.1.1", "8.8.8.8"]\n[cluster.worker]\noutside = "eth0"\n[cluster.worker.storage.target]\npaths = ["%s:4420"]\nsubsystem = "%s"\n[cluster.worker.storage.pools.data]\nnguid = "%s"\n[release]\nversion = "%s"\n[[control]]\nname = "ctl-0"\nssh = "%s@%s"\nat = "%s"\n' "$ME" "$NQN" "$NGUID" "$VERSION" "$USER" "$ME" "$ME"
   for i in 0 1; do printf '[[worker]]\nname = "worker-%s"\nssh = "ubuntu@10.10.0.2%s"\nat = "10.10.0.2%s"\n[worker.storage.target]\nhost_nqn = "nqn.2014-08.example:worker-%s"\nhost_id = "%s"\n' $i $i $i $i "$(cat /proc/sys/kernel/random/uuid)"; done
-  printf '[[cluster.ranges]]\nname = "ports"\nuse = "ports"\nblocks = ["10.10.0.31/32"]\nonly = [{ from = 30000, to = 32767 }]\n[[ingress]]\nname = "ingress-0"\nssh = "ubuntu@%s"\nat = "10.10.0.31"\naddresses = ["10.10.0.31"]\nedge = ["eth0"]\n' "$W1"; } > cluster.toml
+  printf '[[cluster.ranges]]\nname = "ports"\nuse = "ports"\nblocks = ["%s/32"]\nonly = [{ from = 30000, to = 32767 }]\n[[ingress]]\nname = "ingress-0"\nssh = "%s@%s"\nat = "%s"\naddresses = ["%s"]\nedge = ["br0"]\n' "$EDGE" "$USER" "$ME" "$EDGE" "$EDGE"; } > cluster.toml
 ./virtax-install up cluster.toml --dry-run > dry-run.log 2>&1 || { bad "dry run"; tail -20 dry-run.log; exit 1; }
 t=$(now); ./virtax-install up cluster.toml > install.log 2>&1 && ok "install in $(( $(ms "$t") / 1000 )) s" || { bad "install"; tail -30 install.log; exit 1; }
 client $ME
@@ -87,7 +87,7 @@ t=$(now); M=$(mk mover worker-0); say "      a machine on [$(where "$M")], $(ms 
 for to in worker-1 worker-0 worker-1; do a=$(num "$M" /reset); t=$(now); no "move to $to" timeout 120 vx machine move "$M" --to $to --wait; e=$(ms "$t"); r=$(get "$M" /)
   say "      took $e ms, now on [$(where "$M")], stood still at most ${r##* } ms, number $a then ${r%% *}"; [ "${r%% *}" -gt "$a" ] 2>/dev/null && ok "it ran on after the move" || bad "it did not run on"; done
 at=$(vx port allocate ports tcp --to "$M:eth0:8080" --json | jq -r '"\(.address):\(.port)"')
-for _ in $(seq 20); do r=$(curl -fsS -m 3 "http://$at/" 2>/dev/null) && break; sleep 0.5; done; [ -n "$r" ] && ok "the public port $at answers this computer" || bad "the public port $at does not answer"
+for _ in $(seq 20); do r=$(on $W1 "curl -fsS -m 3 http://$at/ 2>/dev/null") && break; sleep 0.5; done; [ -n "$r" ] && ok "the public port $at answers another computer" || bad "the public port $at does not answer"
 S=$(mk source worker-0); sleep 2; a=$(num "$S"); t=$(now); P=$(capture "$S"); say "      a point of a machine on worker-0 is ready after $(ms "$t") ms"
 c=$(copy_of "$P"); for w in worker-0 worker-1; do t=$(now); X=$(vx machine create "$c" --point "$P" --name "copy-$w" --on $w --net "eth0=$NET" --wait --json | id); for _ in $(seq 100); do b=$(num "$X"); [ -n "$b" ] && break; done
   say "      a copy on $w answers after $(ms "$t") ms with $b (the source had $a at the capture)"; [ "${b:-0}" -ge "$a" ] && ok "the copy on $w goes on from the point" || bad "the copy on $w: [$b]"; c=$(copy_of "$P"); done
