@@ -81,4 +81,4 @@ in_it() { local m=$1; shift; vx machine exec "$m" --no-terminal -- "$@"; }
 get()   { in_it "$1" wget -T 5 -qO- "http://127.0.0.1:8080$2" 2>/dev/null; }
 phase() { vx machine get "$1" --json | jq -r .phase; }
 sorted() { sort -n | tr '\n' ' '; }
-result() { say "== Result of $PART: $passed passed, $failed failed, $skipped could not be checked"; [ "$failed" = 0 ]; }
+result() { say "== Result of $PART: $passed passed, $failed failed, $skipped could not be checked"; [ "$failed" = 0 ] && [ "$passed" -gt 0 ]; } # nothing passed is no pass
